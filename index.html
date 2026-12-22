@@ -1,0 +1,685 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>Fizzwell Growth Engine</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,800&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: night-map game board. Live adoption map is the hero (left), S-curve + jump decision on the right, boosters under the map, upgrades and the run staircase below. Single deliberate dark look: glowing cans on a night city. */
+:root{
+  --bg:#0A1120; --panel:#101A2C; --panel2:#15223A; --line:#22314B;
+  --ink:#E8EEF8; --muted:#8597B3; --brand:#FFB938; --brand-ink:#2A1800;
+  --wave:#55E3CF; --rival:#FF5C7A; --dot:#2B3A57;
+  --display:"Bricolage Grotesque","Trebuchet MS",system-ui,sans-serif;
+  --body:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --mono:"IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--ink);font:14px/1.45 var(--body);padding-inline:16px;padding-block:16px 40px}
+.app{max-width:1180px;margin:0 auto;display:flex;flex-direction:column;gap:14px}
+.num{font-family:var(--mono);font-variant-numeric:tabular-nums}
+h1{font:800 clamp(24px,4vw,34px)/1 var(--display);margin:0;letter-spacing:-.02em}
+h1 span{color:var(--brand)}
+h2{font:500 11px var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--muted);margin:0 0 8px}
+.hud{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px 16px}
+.hudstats{display:flex;flex-wrap:wrap;gap:8px}
+.pill{font:500 12px var(--mono);padding:5px 10px;border-radius:99px;border:1px solid var(--line);background:var(--panel);color:var(--muted)}
+.pill b{color:var(--ink);font-weight:500}
+.pill.mom b{color:var(--brand)}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px}
+.board{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(0,1fr);gap:14px}
+@media (max-width:900px){.board{grid-template-columns:minmax(0,1fr)}}
+
+.mapwrap{position:relative;padding:0;overflow:hidden}
+#map{display:block;width:100%;aspect-ratio:1.6;max-width:100%;cursor:crosshair;touch-action:manipulation;background:radial-gradient(120% 90% at 50% 40%,#13213A 0%,#0C1526 70%)}
+.maptop{position:absolute;left:12px;right:12px;top:10px;display:flex;justify-content:space-between;align-items:flex-start;gap:8px;pointer-events:none}
+.stagename{font:800 clamp(20px,3.4vw,30px)/1 var(--display);letter-spacing:-.01em}
+.stagesub{font-size:12px;color:var(--muted);margin-top:3px}
+.chips{display:flex;flex-direction:column;align-items:flex-end;gap:5px}
+.chip{font:500 11px var(--mono);padding:3px 8px;border-radius:99px;background:rgba(10,17,32,.8);border:1px solid var(--line);white-space:nowrap}
+.chip.r{border-color:var(--rival);color:var(--rival)}
+.chip.g{border-color:var(--wave);color:var(--wave)}
+.chip.b{border-color:var(--brand);color:var(--brand)}
+.hint{position:absolute;left:50%;bottom:12px;transform:translateX(-50%);font-size:13px;background:rgba(10,17,32,.85);border:1px solid var(--line);padding:6px 12px;border-radius:99px;pointer-events:none;white-space:nowrap;max-width:calc(100% - 24px);overflow:hidden;text-overflow:ellipsis}
+.hint.pulse{border-color:var(--brand);animation:hp 1.6s ease-in-out infinite}
+@keyframes hp{50%{box-shadow:0 0 0 6px rgba(255,185,56,.15)}}
+.burst{position:absolute;inset:0;display:grid;place-items:center;pointer-events:none;text-align:center}
+.burst div{font:800 clamp(28px,6vw,56px)/1 var(--display);letter-spacing:-.02em;text-shadow:0 4px 30px rgba(0,0,0,.6);animation:burst 1.8s cubic-bezier(.2,.8,.2,1) forwards}
+.burst small{display:block;font:500 14px var(--mono);margin-top:8px;color:var(--ink)}
+@keyframes burst{0%{transform:scale(.6);opacity:0}15%{transform:scale(1.06);opacity:1}70%{opacity:1}100%{transform:scale(1);opacity:0}}
+
+.boosters{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;padding:10px;border-top:1px solid var(--line);background:var(--panel)}
+@media (max-width:560px){.boosters{grid-template-columns:repeat(2,minmax(0,1fr))}#map{aspect-ratio:1.15}}
+button{font:inherit;color:var(--ink);cursor:pointer;border-radius:10px;border:1px solid var(--line);background:var(--panel2);text-align:left}
+button:focus-visible{outline:3px solid var(--brand);outline-offset:2px}
+button:disabled{cursor:not-allowed}
+.boost{position:relative;overflow:hidden;padding:9px 10px 12px;display:flex;flex-direction:column;gap:2px;min-width:0}
+.boost .n{font-weight:600}
+.boost .d{font-size:11.5px;color:var(--muted);line-height:1.3}
+.boost .c{font:500 12px var(--mono);color:var(--brand)}
+.boost::after{content:"";position:absolute;left:0;bottom:0;height:3px;width:calc(var(--cd,0)*100%);background:var(--wave);opacity:.8}
+.boost:disabled{opacity:.5}
+.boost.armed{border-color:var(--brand);box-shadow:0 0 0 2px rgba(255,185,56,.25) inset}
+.boost:not(:disabled):hover{border-color:var(--brand)}
+
+.side{display:flex;flex-direction:column;gap:14px;min-width:0}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.stat .v{font:800 clamp(20px,2.6vw,26px)/1.1 var(--display);font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.stat .l{font-size:11.5px;color:var(--muted)}
+.stat.cash .v{color:var(--brand)}
+canvas.chart{display:block;width:100%;height:160px}
+.phase{display:flex;justify-content:space-between;gap:8px;font-size:12px;color:var(--muted);margin-top:6px}
+.phase b{color:var(--ink);font-weight:600}
+
+.jump{border-color:var(--line);display:flex;flex-direction:column;gap:10px}
+.jump.hot{border-color:var(--wave);box-shadow:0 0 0 1px var(--wave),0 0 28px -6px rgba(85,227,207,.45)}
+.jumphead{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.jumphead .t{font:800 20px/1.1 var(--display)}
+.meter{position:relative;height:12px;border-radius:99px;background:var(--panel2);overflow:hidden}
+.meter i{position:absolute;inset:0 auto 0 0;width:0;border-radius:99px;background:var(--muted);transition:width .15s}
+.meter.good i{background:var(--brand)} .meter.perfect i{background:var(--wave)}
+.jrow{display:flex;justify-content:space-between;gap:8px;font-size:12.5px;color:var(--muted)}
+.jrow b{color:var(--ink);font-weight:500}
+.go{background:var(--brand);color:var(--brand-ink);border-color:var(--brand);font:700 15px var(--body);padding:12px;text-align:center}
+.go:disabled{background:var(--panel2);color:var(--muted);border-color:var(--line)}
+.go:not(:disabled):active{transform:translateY(1px)}
+
+.lower{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(0,1fr);gap:14px}
+@media (max-width:900px){.lower{grid-template-columns:minmax(0,1fr)}}
+.ups{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+@media (max-width:700px){.ups{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.up{padding:10px;display:flex;flex-direction:column;gap:4px;min-width:0}
+.up .n{font-weight:600}
+.up .e{font-size:12px;color:var(--muted)}
+.up .c{font:500 12px var(--mono);color:var(--brand)}
+.up:disabled{opacity:.5}
+.up:not(:disabled):hover{border-color:var(--brand)}
+.pips{display:flex;gap:3px}
+.pips i{flex:1;height:4px;border-radius:2px;background:var(--line)}
+.pips i.on{background:var(--brand)}
+.news{display:flex;flex-direction:column;gap:5px;font-size:12.5px;color:var(--muted);margin-top:12px}
+.news div::before{content:"● ";color:var(--brand);font-size:9px;vertical-align:2px}
+.news div:first-child{color:var(--ink)}
+
+.over{position:absolute;inset:0;background:rgba(8,13,25,.86);display:grid;place-items:center;padding:16px;text-align:center}
+.over .box{max-width:440px;display:flex;flex-direction:column;gap:10px;align-items:center}
+.over h3{font:800 clamp(26px,5vw,40px)/1 var(--display);margin:0;color:var(--brand)}
+.over p{margin:0;color:var(--muted)}
+.jumplist{display:flex;gap:6px;flex-wrap:wrap;justify-content:center}
+footer{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;font-size:12px;color:var(--muted)}
+.ghost{background:transparent;padding:6px 10px;font-size:12px}
+.confirm{display:flex;gap:6px;align-items:center}
+@media (prefers-reduced-motion:reduce){.hint.pulse,.burst div{animation:none}.burst div{opacity:0}}
+</style>
+
+<div class="app">
+  <header class="hud">
+    <h1>Fizzwell <span>Growth Engine</span></h1>
+    <div class="hudstats">
+      <span class="pill">Market <b id="hStage">1/5</b></span>
+      <span class="pill">Run time <b class="num" id="hTime">0:00</b></span>
+      <span class="pill mom">Momentum <b class="num" id="hMom">×1.00</b></span>
+      <span class="pill">Best <b class="num" id="hBest">—</b></span>
+    </div>
+  </header>
+
+  <section class="board">
+    <div class="panel mapwrap" id="mapwrap">
+      <canvas id="map" aria-label="Adoption map: each dot is a group of people, gold dots are Fizzwell customers"></canvas>
+      <div class="maptop">
+        <div><div class="stagename" id="stageName">Street</div><div class="stagesub" id="stageSub">300 people · tap to hand out samples</div></div>
+        <div class="chips" id="chips"></div>
+      </div>
+      <div class="hint pulse" id="hint">Tap the houses to hand out your first samples</div>
+      <div class="burst" id="burst"></div>
+      <div class="boosters" id="boosters"></div>
+    </div>
+
+    <aside class="side">
+      <div class="panel stats">
+        <div class="stat"><div class="v num" id="sCust">0</div><div class="l">customers</div></div>
+        <div class="stat cash"><div class="v num" id="sCash">$0</div><div class="l">cash</div></div>
+        <div class="stat"><div class="v num" id="sRev">$0</div><div class="l">per second</div></div>
+      </div>
+      <div class="panel">
+        <h2>This market's S-curve</h2>
+        <canvas class="chart" id="curve" aria-label="Adoption over time in the current market"></canvas>
+        <div class="phase"><span>Phase: <b id="phase">Seeding</b></span><span class="num" id="pct">0% adopted</span></div>
+      </div>
+      <div class="panel jump" id="jump"></div>
+    </aside>
+  </section>
+
+  <section class="lower">
+    <div class="panel">
+      <h2>Upgrades · kept for the whole run</h2>
+      <div class="ups" id="ups"></div>
+    </div>
+    <div class="panel">
+      <h2>Stacked S-curves · customers, log scale</h2>
+      <canvas class="chart" id="stair" style="height:120px" aria-label="Customers across the whole run on a log scale"></canvas>
+      <div class="news" id="news"></div>
+    </div>
+  </section>
+
+  <footer>
+    <span>Each dot is a slice of the market. Gold spreads to neighbours by word of mouth; arcs are online shares.</span>
+    <span class="confirm" id="resetBox"></span>
+  </footer>
+</div>
+
+<script>/* FalconHub v2 seed: deterministic Math.random stream (mulberry32) from stored seed + session counter */
+(function(){try{var slug="fizzwell";var k='fh2-seed-'+slug,ck='fh2-seedn-'+slug;
+var seed=localStorage.getItem(k);if(!seed){seed=String(Math.floor(Math.random()*1e9));localStorage.setItem(k,seed)}
+var n=(parseInt(localStorage.getItem(ck)||'0',10)||0)+1;localStorage.setItem(ck,String(n));
+var h=2166136261,s=seed+':'+n;for(var i=0;i<s.length;i++){h^=s.charCodeAt(i);h=Math.imul(h,16777619)}
+var a=h>>>0;Math.random=function(){a|=0;a=a+0x6D2B79F5|0;var t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
+window.__fhSeed=seed;window.__fhSeedSession=n;}catch(e){}})();
+</script>
+<script>
+(function(){
+// ================= CORE (no DOM) =================
+const ASPECT=1.6,K=5;
+const STAGES=[
+  {name:'Street',tam:300,cost:0,layout:'street',rival:0,scale:0,blurb:'one street, a folding table'},
+  {name:'Town',tam:1e4,cost:0,layout:'town',rival:0,scale:0,blurb:'six neighbourhoods'},
+  {name:'City',tam:5e5,cost:0,layout:'city',rival:.15,scale:0,blurb:'rival brand incoming'},
+  {name:'Nation',tam:4e7,cost:0,layout:'nation',rival:.18,scale:0,blurb:'ten cities, open country'},
+  {name:'World',tam:4e9,cost:0,layout:'world',rival:.21,scale:0,blurb:'win at 80% of the world'},
+];
+const JUMPK=[90,120,170,240];
+STAGES.forEach((g,i)=>{g.scale=g.tam/300;if(i)g.cost=JUMPK[i-1]*STAGES[i-1].scale});
+const UPS=[
+  {id:'wom',n:'Word of mouth',max:10,base:20,e:L=>`Spread ×${(1+.15*L).toFixed(2)}`},
+  {id:'share',n:'Shareable cans',max:10,base:35,e:L=>`Far shares ${Math.round((0.03+0.035*L)*100)}%`},
+  {id:'ret',n:'Retention',max:10,base:30,e:L=>`Churn ${(1.5*0.8**L).toFixed(2)}%/s`},
+  {id:'paid',n:'Paid reach',max:10,base:25,e:L=>`Ads ${(L*0.04).toFixed(2)}% of map/s`},
+  {id:'price',n:'Premium pricing',max:10,base:40,e:L=>`Revenue ×${(1.25**L).toFixed(2)}`},
+  {id:'sample',n:'Sample crew',max:6,base:15,e:L=>`${2+2*L} dots per tap`},
+];
+const upCost=(u,L,sc=1)=>u.base*1.9**L*sc;
+const BOOSTS=[
+  {id:'blitz',n:'Ad blitz',d:'Light up 4% of the map',cd:18,c:1},
+  {id:'ref',n:'Referral week',d:'Word of mouth ×2.5 · 12s',cd:35,c:1.6},
+  {id:'infl',n:'Influencer drop',d:'Tap to place a ×6 hub',cd:30,c:2.5},
+  {id:'loyal',n:'Loyalty drive',d:'No churn, win back rivals · 15s',cd:40,c:2},
+];
+const EVENTS=[
+  {n:'Heatwave: everyone wants a cold one',kind:'rev',m:2,dur:20,label:'Heatwave · revenue ×2'},
+  {n:'A Fizzwell clip is trending',kind:'trend',m:1,dur:15,label:'Trending · far shares +20%'},
+  {n:'Bottling line hiccup',kind:'churn',m:2,dur:12,label:'Supply hiccup · churn ×2',bad:1},
+  {n:'Food blog feature',kind:'press'},
+];
+function mulberry32(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+
+function genMap(layout,seed){
+  const R=mulberry32(seed),xs=[],ys=[];
+  const g=()=>{const u=1-R(),v=R();return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*v)};
+  const push=(x,y)=>{if(x>.02&&x<.98&&y>.12&&y<.96){xs.push(x);ys.push(y)}};
+  const blob=(x,y,r0)=>{const dx=(x-.5)*ASPECT,dy=y-.54,d=Math.hypot(dx,dy),t=Math.atan2(dy,dx);return d<r0+.06*Math.sin(3*t+1)+.04*Math.cos(5*t+2)};
+  if(layout==='street'){
+    for(const y of [.34,.42,.66,.74])for(let c=0;c<38;c++){if(R()<.06)continue;push(.05+c*(.9/37)+g()*.003,y+g()*.01)}
+  }else if(layout==='town'){
+    const cs=[];let tries=0;
+    while(cs.length<6&&tries++<500){const c=[.14+R()*.72,.26+R()*.62,.045+R()*.03,48+(R()*36|0)];if(cs.every(o=>Math.hypot((o[0]-c[0])*ASPECT,o[1]-c[1])>.3))cs.push(c)}
+    for(const c of cs)for(let i=0;i<c[3];i++)push(c[0]+g()*c[2]/ASPECT,c[1]+g()*c[2]);
+    for(let i=0;i<30;i++)push(.05+R()*.9,.16+R()*.78);
+  }else if(layout==='city'){
+    const st=.026;for(let y=.14;y<.96;y+=st)for(let x=.02;x<.98;x+=st/ASPECT){const jx=x+g()*.0025,jy=y+g()*.004;if(blob(jx,jy,.4))push(jx,jy)}
+  }else if(layout==='nation'){
+    for(let i=0;i<10;i++){let x,y;do{x=.08+R()*.84;y=.16+R()*.78}while(!blob(x,y,.38));const sd=.012+R()*.035,n=40+(R()*110|0);for(let j=0;j<n;j++)push(x+g()*sd/ASPECT,y+g()*sd)}
+    let n=0;while(n<220){const x=R(),y=R();if(blob(x,y,.42)){push(x,y);n++}}
+  }else{
+    const E=[[.2,.34,.11,.13],[.25,.49,.03,.05],[.3,.69,.055,.15],[.51,.3,.06,.08],[.53,.6,.075,.16],[.6,.44,.04,.05],[.71,.32,.14,.12],[.67,.49,.035,.06],[.79,.55,.05,.05],[.86,.77,.06,.07]];
+    const inside=(x,y)=>E.some(e=>((x-e[0])/e[2])**2+((y-e[1])/e[3])**2<1);
+    let n=0;while(n<1050){const x=R(),y=R();if(inside(x,y)){push(x,y);n++}}
+    for(let k=0;k<12;k++){let x,y;do{x=R();y=R()}while(!inside(x,y));for(let j=0;j<40;j++){const a=x+g()*.012/ASPECT,b=y+g()*.012;if(inside(a,b))push(a,b)}}
+  }
+  const N=xs.length,nbr=new Int32Array(N*K),bd=new Float64Array(K);
+  for(let i=0;i<N;i++){bd.fill(1e9);const o=i*K;for(let j=0;j<N;j++){if(j===i)continue;const dx=(xs[i]-xs[j])*ASPECT,dy=ys[i]-ys[j],d=dx*dx+dy*dy;if(d<bd[K-1]){let p=K-1;while(p>0&&bd[p-1]>d){bd[p]=bd[p-1];nbr[o+p]=nbr[o+p-1];p--}bd[p]=d;nbr[o+p]=j}}}
+  return {xs,ys,N,nbr,layout};
+}
+
+function createGame(saved){
+  let S,M;const api={onFx:null,hubs:[],onNews:null};
+  const fresh=()=>({v:2,stage:0,cash:0,life:0,mom:1,lv:{wom:0,share:0,ret:0,paid:0,price:0,sample:0},time:0,started:false,
+    seed:(Math.random()*1e9)|0,stageStart:0,fx:[],cd:{},curve:[],hist:[],jumps:[],rivalOn:false,rivalAt:15,won:false,news:[],
+    paidAcc:0,sampAcc:0,histAcc:0,nextEvt:30,armed:null,lastTap:-1});
+  function buildMap(){M=genMap(STAGES[S.stage].layout,S.seed+S.stage*7919);M.st=new Uint8Array(M.N);M.hub=new Float32Array(M.N);M.n1=0;M.n2=0}
+  function set(i,v,kind,from){const o=M.st[i];if(o===v)return;if(o===1)M.n1--;else if(o===2)M.n2--;if(v===1)M.n1++;else if(v===2)M.n2++;M.st[i]=v;api.onFx&&api.onFx(i,v,kind,from)}
+  function nearest(x,y,n,maxD,filter){const out=[];for(let i=0;i<M.N;i++){if(filter&&!filter(i))continue;const dx=(M.xs[i]-x)*ASPECT,dy=M.ys[i]-y,d=dx*dx+dy*dy;if(d>maxD*maxD)continue;out.push([d,i])}out.sort((a,b)=>a[0]-b[0]);return out.slice(0,n).map(a=>a[1])}
+  function news(t){S.news.unshift(t);S.news.length=Math.min(S.news.length,5);api.onNews&&api.onNews(t)}
+  const has=k=>S.fx.some(e=>e.kind===k&&e.until>S.time);
+  const fxMul=k=>S.fx.reduce((m,e)=>e.kind===k&&e.until>S.time?m*e.m:m,1);
+  const L=k=>S.lv[k];
+  const R={
+    spread:()=>0.09*(1+.15*L('wom'))*fxMul('spread'),
+    share:()=>Math.min(.6,0.03+0.035*L('share')+(has('trend')?.2:0)),
+    churn:()=>has('loyal')?0:0.015*0.8**L('ret')*fxMul('churn'),
+    paid:()=>L('paid')*0.0004*M.N,
+    price:()=>0.05*1.25**L('price'),
+  };
+  const p=()=>M.n1/M.N, rp=()=>M.n2/M.N, stg=()=>STAGES[S.stage];
+  const customers=()=>p()*stg().tam;
+  const revenue=()=>customers()*R.price()*S.mom*fxMul('rev');
+  const quality=(x=p())=>Math.exp(-(((x-.55)/.2)**2));
+
+  function start(){if(!S.started){S.started=true;news('Day one. A cooler of ginger fizz and a folding table.')}}
+  function launchRival(){
+    S.rivalOn=true;let c=-1;
+    for(let t=0;t<60;t++){const i=Math.random()*M.N|0;if(M.st[i]===0){c=i;break}}
+    if(c<0)return;
+    for(const i of nearest(M.xs[c],M.ys[c],Math.round(M.N*.03),.3,i=>M.st[i]===0))set(i,2,'rival',c);
+    news('Bubbly Co. launches in '+stg().name.toLowerCase()+'. Watch the red.');
+  }
+  function event(){
+    const e=EVENTS[Math.random()*EVENTS.length|0];
+    if(e.kind==='press'){let n=Math.round(M.N*.03);for(let k=0;k<n*3&&n>0;k++){const i=Math.random()*M.N|0;if(M.st[i]===0){set(i,1,'paid');n--}}news(e.n+': a burst of new fans.');return}
+    S.fx.push({kind:e.kind,m:e.m,until:S.time+e.dur,label:e.label,bad:e.bad});news(e.n+'.');
+  }
+  function step(dt){
+    if(!S.started||S.won)return;
+    S.time+=dt;
+    const st=M.st,N=M.N,nb=M.nbr,s=R.spread()*dt,sh=R.share(),c=R.churn()*dt,g=stg();
+    const r=(g.rival&&S.rivalOn?g.rival:0)*dt,loyal=has('loyal');
+    for(let i=0;i<N;i++){
+      const v=st[i];
+      if(v===1){
+        if(c&&Math.random()<c){set(i,0,'churn');continue}
+        if(Math.random()<s*(M.hub[i]>S.time?6:1)){
+          const far=Math.random()<sh,j=far?(Math.random()*N|0):nb[i*K+(Math.random()*K|0)];
+          if(st[j]===0)set(j,1,far?'share':'wom',i);
+          else if(st[j]===2&&Math.random()<(loyal?.9:.22))set(j,1,'win',i);
+        }
+      }else if(v===2){
+        if(Math.random()<.015*dt){set(i,0,'churn');continue}
+        if(r&&Math.random()<r){const far=Math.random()<.12,j=far?(Math.random()*N|0):nb[i*K+(Math.random()*K|0)];
+          if(st[j]===0)set(j,2,'rival',i);else if(st[j]===1&&!loyal&&Math.random()<.22)set(j,2,'steal',i)}
+      }
+    }
+    S.paidAcc+=R.paid()*dt;while(S.paidAcc>=1){S.paidAcc--;const j=Math.random()*N|0;if(st[j]===0)set(j,1,'paid')}
+    const rv=revenue()*dt;S.cash+=rv;S.life+=rv;
+    if(g.rival&&!S.rivalOn&&S.time-S.stageStart>=S.rivalAt)launchRival();
+    if(S.time>=S.nextEvt){event();S.nextEvt=S.time+22+Math.random()*25}
+    S.fx=S.fx.filter(e=>e.until>S.time);
+    S.sampAcc+=dt;if(S.sampAcc>=.5){S.sampAcc=0;S.curve.push([S.time-S.stageStart,p(),rp()]);if(S.curve.length>700)S.curve=S.curve.filter((_,k)=>k%2===0)}
+    S.histAcc+=dt;if(S.histAcc>=1){S.histAcc=0;S.hist.push([S.time,customers(),S.stage]);if(S.hist.length>1500)S.hist=S.hist.filter((_,k)=>k%2===0)}
+    if(S.stage===4&&p()>=.8){S.won=true;S.hist.push([S.time,customers(),S.stage]);news('Fizzwell is in 80% of the world’s fridges.')}
+  }
+  function tap(x,y){
+    if(S.won)return 0;start();
+    if(S.armed==='infl'){S.armed=null;const ids=nearest(x,y,16,.25,i=>M.st[i]!==1);if(!ids.length)return 0;
+      for(const i of ids){set(i,1,'boost');M.hub[i]=S.time+15}api.hubs.push({x:M.xs[ids[0]],y:M.ys[ids[0]],until:S.time+15});
+      news('Influencer drop. Their followers are restocking.');return ids.length}
+    if(S.time-S.lastTap<.12)return 0;S.lastTap=S.time;
+    const ids=nearest(x,y,2+2*L('sample'),.11,i=>M.st[i]===0);for(const i of ids)set(i,1,'tap');return ids.length;
+  }
+  const upNow=u=>upCost(u,L(u.id),stg().scale);
+  function buy(id){const u=UPS.find(u=>u.id===id),l=L(id);if(l>=u.max)return false;const c=upNow(u);if(S.cash<c)return false;S.cash-=c;S.lv[id]++;start();return true}
+  const boostCost=b=>b.c*5*stg().scale;
+  const cdLeft=id=>Math.max(0,(S.cd[id]||0)-S.time);
+  function boost(id){
+    const b=BOOSTS.find(b=>b.id===id),cost=boostCost(b);if(S.won||cdLeft(id)>0||S.cash<cost||S.armed)return false;
+    S.cash-=cost;S.cd[id]=S.time+b.cd;start();
+    if(id==='blitz'){let n=Math.round(M.N*.04);for(let k=0;k<n*4&&n>0;k++){const i=Math.random()*M.N|0;if(M.st[i]===0){set(i,1,'boost');n--}}}
+    if(id==='ref')S.fx.push({kind:'spread',m:2.5,until:S.time+12,label:'Referral week · spread ×2.5'});
+    if(id==='loyal')S.fx.push({kind:'loyal',m:1,until:S.time+15,label:'Loyalty drive · no churn'});
+    if(id==='infl')S.armed='infl';
+    return true;
+  }
+  function jump(){
+    if(S.stage>=4||S.cash<STAGES[S.stage+1].cost||S.won)return null;
+    const q=quality(),fromP=p(),carried=customers(),old={xs:M.xs,ys:M.ys,st:M.st.slice(),N:M.N};
+    S.cash-=STAGES[S.stage+1].cost;S.mom*=1+.9*q;S.jumps.push({stage:S.stage,q,p:fromP});
+    S.stage++;buildMap();api.hubs=[];S.armed=null;
+    const seeds=Math.max(4,Math.min(M.N*.2,Math.round(carried/stg().tam*M.N)));
+    const h=Math.random()*M.N|0;for(const i of nearest(M.xs[h],M.ys[h],seeds,9))set(i,1,'seed');
+    S.stageStart=S.time;S.curve=[[0,p(),0]];S.rivalOn=false;S.rivalAt=10+Math.random()*12;
+    S.hist.push([S.time,customers(),S.stage]);
+    news(`Launched in ${stg().name}. ${q>.85?'Perfect timing.':q>.5?'Good timing.':fromP<.55?'A little early.':'The old market had gone flat.'}`);
+    return {q,old,home:{x:M.xs[h],y:M.ys[h]},seeds};
+  }
+  function serialize(){return {S,st:Array.from(M.st).join('')}}
+  function load(d){
+    if(d&&d.S&&d.S.v===2){S=d.S;buildMap();if(d.st&&d.st.length===M.N)for(let i=0;i<M.N;i++){const v=+d.st[i];if(v)set(i,v,'load')}}
+    else{S=fresh();buildMap();const ids=nearest(.3,.42,3,.3);for(const i of ids)set(i,1,'load')}
+  }
+  function reset(){S=fresh();buildMap();api.hubs=[];const ids=nearest(.3,.42,3,.3);for(const i of ids)set(i,1,'load')}
+  load(saved);
+  return Object.assign(api,{upNow,step,tap,buy,boost,jump,serialize,reset,quality,boostCost,cdLeft,R,p,rp,customers,revenue,has,
+    get S(){return S},get M(){return M},stg});
+}
+
+if(globalThis.__TEST__){globalThis.__core={createGame,STAGES,UPS,BOOSTS,upCost,JUMPK};return}
+
+// ================= UI =================
+const $=id=>document.getElementById(id);
+const C={bg:'#0A1120',line:'#22314B',muted:'#8597B3',ink:'#E8EEF8',brand:'#FFB938',wave:'#55E3CF',rival:'#FF5C7A',dot:'#2B3A57'};
+const fmt=n=>{const a=Math.abs(n);if(a<1000)return a<10&&a%1?n.toFixed(1):Math.round(n)+'';const u=['K','M','B','T','Qa'];let i=-1;while(Math.abs(n)>=1000&&i<u.length-1){n/=1000;i++}return n.toFixed(n<10?2:n<100?1:0)+u[i]};
+const money=n=>'$'+(Math.abs(n)<10?n.toFixed(2):Math.abs(n)<1000?Math.round(n):fmt(n));
+const clock=t=>{t=Math.floor(t);return Math.floor(t/60)+':'+String(t%60).padStart(2,'0')};
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const rd=k=>{try{return JSON.parse(localStorage.getItem(k)||'null')}catch(e){return null}};
+const wr=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
+let best=rd('fizzwell-best');
+
+let G,links=[],rings=[],ripples=[],trans=null,lastNews='';
+function hook(){
+  G.onFx=(i,v,kind,from)=>{
+    if(kind==='load')return;const t=performance.now();
+    if(from!=null&&links.length<260)links.push({a:from,b:i,t,far:kind==='share',col:v===2?C.rival:C.wave});
+    if(rings.length<420&&kind!=='wom'&&kind!=='rival')rings.push({i,t,col:v===1?C.brand:v===2?C.rival:C.muted,big:kind==='boost'||kind==='steal'||kind==='win'});
+  };
+  G.onNews=renderNews;
+}
+
+// ---- canvases
+const map=$('map'),mx=map.getContext('2d');
+function fit(cv){const dpr=Math.min(2,window.devicePixelRatio||1),w=cv.clientWidth,h=cv.clientHeight;if(cv.width!==Math.round(w*dpr)||cv.height!==Math.round(h*dpr)){cv.width=Math.round(w*dpr);cv.height=Math.round(h*dpr)}const c=cv.getContext('2d');c.setTransform(dpr,0,0,dpr,0,0);return [w,h]}
+
+function decor(W,H,layout){
+  mx.save();mx.strokeStyle=C.line;mx.lineWidth=1;
+  if(layout==='street'){mx.fillStyle='rgba(43,58,87,.35)';mx.fillRect(0,H*.5,W,H*.08);mx.setLineDash([10,10]);mx.beginPath();mx.moveTo(0,H*.54);mx.lineTo(W,H*.54);mx.stroke()}
+  else if(layout==='city'){mx.globalAlpha=.35;for(let x=0;x<W;x+=W/16){mx.beginPath();mx.moveTo(x,0);mx.lineTo(x,H);mx.stroke()}for(let y=0;y<H;y+=H/10){mx.beginPath();mx.moveTo(0,y);mx.lineTo(W,y);mx.stroke()}}
+  else if(layout==='world'){mx.globalAlpha=.3;mx.setLineDash([2,6]);for(let k=1;k<6;k++){const y=H*k/6;mx.beginPath();mx.moveTo(0,y);mx.lineTo(W,y);mx.stroke()}}
+  mx.restore();
+}
+function dots(M,W,H,alpha,tf){
+  const r=Math.max(1.3,Math.min(3.4,Math.sqrt(W*H/M.N)*.2));
+  const X=i=>tf?tf(M.xs[i]*W,M.ys[i]*H)[0]:M.xs[i]*W,Y=i=>tf?tf(M.xs[i]*W,M.ys[i]*H)[1]:M.ys[i]*H;
+  mx.globalAlpha=alpha;
+  for(const [v,col] of [[0,C.dot],[2,C.rival],[1,C.brand]]){
+    if(v){mx.globalAlpha=alpha*.16;mx.fillStyle=col;mx.beginPath();for(let i=0;i<M.N;i++)if(M.st[i]===v){const x=X(i),y=Y(i);mx.moveTo(x+r*2.8,y);mx.arc(x,y,r*2.8,0,6.283)}mx.fill();mx.globalAlpha=alpha}
+    mx.fillStyle=col;mx.beginPath();for(let i=0;i<M.N;i++)if(M.st[i]===v){const x=X(i),y=Y(i);mx.moveTo(x+r,y);mx.arc(x,y,r,0,6.283)}mx.fill();
+  }
+  mx.globalAlpha=1;return r;
+}
+function drawMap(){
+  const [W,H]=fit(map),M=G.M,now=performance.now();
+  mx.clearRect(0,0,W,H);
+  if(trans){
+    const k=Math.min(1,(now-trans.t)/1000),e=1-Math.pow(1-k,3);
+    const hx=trans.home.x*W,hy=trans.home.y*H;
+    dots(trans.old,W,H,1-e,(x,y)=>[x+(hx-x)*e*.94,y+(hy-y)*e*.94]);
+    decor(W,H,M.layout);dots(M,W,H,e);
+    if(k>=1)trans=null;return;
+  }
+  decor(W,H,M.layout);
+  // links
+  mx.lineWidth=1.2;
+  links=links.filter(l=>{const a=(now-l.t)/(l.far?900:550);if(a>=1)return false;
+    const x1=M.xs[l.a]*W,y1=M.ys[l.a]*H,x2=M.xs[l.b]*W,y2=M.ys[l.b]*H;
+    mx.globalAlpha=(1-a)*(l.far?.85:.7);mx.strokeStyle=l.col;mx.beginPath();mx.moveTo(x1,y1);
+    if(l.far){const mxp=(x1+x2)/2,myp=(y1+y2)/2-Math.hypot(x2-x1,y2-y1)*.3;const k=Math.min(1,a*2.2);
+      // draw arc progressively
+      const pts=16;for(let s=1;s<=pts*k;s++){const t=s/pts,u=1-t;mx.lineTo(u*u*x1+2*u*t*mxp+t*t*x2,u*u*y1+2*u*t*myp+t*t*y2)}}
+    else mx.lineTo(x2,y2);
+    mx.stroke();return true});
+  mx.globalAlpha=1;
+  const r=dots(M,W,H,1);
+  // rings
+  rings=rings.filter(o=>{const a=(now-o.t)/(o.big?900:600);if(a>=1)return false;mx.globalAlpha=1-a;mx.strokeStyle=o.col;mx.lineWidth=1.4;mx.beginPath();mx.arc(M.xs[o.i]*W,M.ys[o.i]*H,r+(o.big?14:7)*a,0,6.283);mx.stroke();return true});
+  ripples=ripples.filter(o=>{const a=(now-o.t)/700;if(a>=1)return false;mx.globalAlpha=(1-a)*.8;mx.strokeStyle=C.brand;mx.lineWidth=2;mx.beginPath();mx.arc(o.x*W,o.y*H,6+a*40,0,6.283);mx.stroke();return true});
+  // hubs
+  G.hubs=G.hubs.filter(h=>h.until>G.S.time);
+  for(const h of G.hubs){const ph=(now/700)%1;mx.globalAlpha=.9*(1-ph);mx.strokeStyle=C.brand;mx.lineWidth=2;mx.beginPath();mx.arc(h.x*W,h.y*H,10+ph*34,0,6.283);mx.stroke();
+    mx.globalAlpha=1;mx.fillStyle=C.brand;mx.font='600 11px "IBM Plex Mono",monospace';mx.textAlign='center';mx.fillText('★ '+Math.ceil(h.until-G.S.time)+'s',h.x*W,h.y*H-14)}
+  mx.globalAlpha=1;mx.textAlign='left';
+}
+
+function drawCurve(){
+  const cv=$('curve'),c=cv.getContext('2d'),[W,H]=fit(cv),S=G.S,pl=30,pr=8,pt=8,pb=18;
+  c.clearRect(0,0,W,H);
+  const tNow=S.started?S.time-S.stageStart:0,tMax=Math.max(40,tNow*1.15);
+  const X=t=>pl+(W-pl-pr)*t/tMax,Y=v=>pt+(H-pt-pb)*(1-v);
+  // jump window
+  c.fillStyle='rgba(85,227,207,.10)';c.fillRect(pl,Y(.72),W-pl-pr,Y(.38)-Y(.72));
+  c.fillStyle=C.wave;c.font='500 10px "IBM Plex Mono",monospace';c.fillText('JUMP WINDOW',pl+6,Y(.72)+13);
+  c.strokeStyle=C.line;c.lineWidth=1;c.fillStyle=C.muted;
+  for(const v of [0,.5,1]){c.beginPath();c.moveTo(pl,Y(v));c.lineTo(W-pr,Y(v));c.stroke();c.fillText(v*100+'%',2,Y(v)+3)}
+  c.fillText('0s',pl,H-4);c.textAlign='right';c.fillText(Math.round(tMax)+'s',W-pr,H-4);c.textAlign='left';
+  const cu=S.curve;if(cu.length<1)return;
+  const line=(k,col,w)=>{c.strokeStyle=col;c.lineWidth=w;c.beginPath();cu.forEach((d,i)=>i?c.lineTo(X(d[0]),Y(d[k])):c.moveTo(X(d[0]),Y(d[k])));c.stroke()};
+  if(cu.some(d=>d[2]>0))line(2,C.rival,1.5);
+  c.globalAlpha=.15;c.fillStyle=C.brand;c.beginPath();c.moveTo(X(cu[0][0]),Y(0));cu.forEach(d=>c.lineTo(X(d[0]),Y(d[1])));c.lineTo(X(cu[cu.length-1][0]),Y(0));c.fill();c.globalAlpha=1;
+  line(1,C.brand,2.2);
+  const p=G.p(),x=X(tNow),y=Y(p);c.fillStyle=C.brand;c.beginPath();c.arc(x,y,4.5,0,6.283);c.fill();
+  c.strokeStyle='rgba(255,185,56,.35)';c.lineWidth=6;c.beginPath();c.arc(x,y,8,0,6.283);c.stroke();
+}
+function drawStair(){
+  const cv=$('stair'),c=cv.getContext('2d'),[W,H]=fit(cv),S=G.S,pl=34,pr=8,pt=8,pb=16;
+  c.clearRect(0,0,W,H);
+  const tMax=Math.max(60,S.time*1.05),X=t=>pl+(W-pl-pr)*t/tMax,Y=v=>pt+(H-pt-pb)*(1-Math.log10(Math.max(1,v))/9.7);
+  c.font='500 10px "IBM Plex Mono",monospace';c.fillStyle=C.muted;c.strokeStyle=C.line;c.lineWidth=1;
+  for(const [v,l] of [[1,'1'],[1e3,'1K'],[1e6,'1M'],[1e9,'1B']]){c.beginPath();c.moveTo(pl,Y(v));c.lineTo(W-pr,Y(v));c.stroke();c.fillText(l,2,Y(v)+3)}
+  c.fillText(clock(0),pl,H-3);c.textAlign='right';c.fillText(clock(tMax),W-pr,H-3);c.textAlign='left';
+  const h=S.hist;if(h.length<2)return;
+  // stage boundaries
+  for(let i=1;i<h.length;i++)if(h[i][2]!==h[i-1][2]){c.setLineDash([2,4]);c.strokeStyle=C.muted;c.beginPath();c.moveTo(X(h[i][0]),pt);c.lineTo(X(h[i][0]),H-pb);c.stroke();c.setLineDash([])}
+  const cols=['#FFB938','#FFC861','#FFD27A','#FFDC93','#FFE6AD'];
+  let seg=[];const flush=()=>{if(seg.length>1){c.strokeStyle=cols[seg.st];c.lineWidth=2;c.beginPath();seg.forEach((d,i)=>i?c.lineTo(X(d[0]),Y(d[1])):c.moveTo(X(d[0]),Y(d[1])));c.stroke()}};
+  for(const d of h){if(seg.length&&d[2]!==seg.st){flush();seg=[]}seg.st=d[2];seg.push(d)}flush();
+  const last=h[h.length-1];c.fillStyle=C.brand;c.beginPath();c.arc(X(last[0]),Y(last[1]),3.5,0,6.283);c.fill();
+}
+
+// ---- DOM panels
+function buildBoosts(){
+  const box=$('boosters');box.innerHTML='';
+  for(const b of BOOSTS_UI){const el=document.createElement('button');el.className='boost';el.id='b-'+b.id;
+    el.innerHTML=`<span class="n">${b.n}</span><span class="d">${b.d}</span><span class="c num"></span>`;
+    el.onclick=()=>{if(G.boost(b.id)){if(b.id==='infl')setHint('Tap the map to place your influencer',true);update()}};box.appendChild(el)}
+}
+function buildUps(){
+  const box=$('ups');box.innerHTML='';
+  for(const u of UPS_UI){const el=document.createElement('button');el.className='up';el.id='u-'+u.id;
+    el.innerHTML=`<span class="n">${u.n}</span><span class="pips">${'<i></i>'.repeat(u.max)}</span><span class="e"></span><span class="c num"></span>`;
+    el.onclick=()=>{if(G.buy(u.id))update()};box.appendChild(el)}
+}
+let hintTimer=0;
+function setHint(t,pulse){const h=$('hint');h.textContent=t;h.hidden=!t;h.classList.toggle('pulse',!!pulse)}
+function renderNews(){$('news').innerHTML=G.S.news.map(n=>`<div>${n}</div>`).join('')}
+function renderJump(){
+  const S=G.S,box=$('jump');
+  if(S.won){box.className='panel jump';box.innerHTML=`<div class="jumphead"><span class="t">Global icon</span></div><div class="jrow"><span>Finished in</span><b class="num">${clock(S.time)}</b></div>`;return}
+  if(S.stage>=4){const p=G.p();box.className='panel jump';
+    box.innerHTML=`<div class="jumphead"><span class="t">Final market</span><span class="num">${Math.round(p*100)}% / 80%</span></div><div class="meter good"><i style="width:${Math.min(100,p/.8*100)}%"></i></div><div class="jrow"><span>Reach 80% of the world to win. Rival share</span><b class="num">${Math.round(G.rp()*100)}%</b></div>`;return}
+  const nx=STAGES_UI[S.stage+1],q=G.quality(),p=G.p(),can=S.cash>=nx.cost,cls=q>.85?'perfect':q>.5?'good':'';
+  const label=q>.85?'Perfect':q>.5?'Good':p<.55?'Too early':'Too late';
+  const carried=G.customers(),seeds=Math.max(4,Math.round(carried/nx.tam*1000));
+  box.className='panel jump'+(can&&q>.5?' hot':'');
+  box.innerHTML=`<div class="jumphead"><span class="t">Next: ${nx.name}</span><span class="num" style="color:var(--muted)">${fmt(nx.tam)} people</span></div>
+  <div><div class="jrow" style="margin-bottom:5px"><span>Jump timing</span><b>${label} · ${Math.round(q*100)}%</b></div><div class="meter ${cls}"><i style="width:${q*100}%"></i></div></div>
+  <div class="jrow"><span>Momentum after jump</span><b class="num">×${S.mom.toFixed(2)} → ×${(S.mom*(1+.9*q)).toFixed(2)}</b></div>
+  <div class="jrow"><span>Customers you bring</span><b class="num">${fmt(carried)}</b></div>
+  <button class="go" id="goBtn" ${can?'':'disabled'}>${can?`Launch in ${nx.name} · ${money(nx.cost)}`:`Need ${money(nx.cost)} to launch`}</button>`;
+  $('goBtn').onclick=doJump;
+}
+function doJump(){
+  const r=G.jump();if(!r)return;
+  links=[];rings=[];ripples=[];if(!reduce)trans={...r,t:performance.now()};
+  const q=r.q,title=q>.85?'PERFECT JUMP':q>.5?'Good jump':q>.2?'Jumped':'Late jump';
+  const col=q>.85?'var(--wave)':q>.5?'var(--brand)':'var(--muted)';
+  $('burst').innerHTML=`<div style="color:${col}">${title}<small>Momentum ×${G.S.mom.toFixed(2)} · ${G.stg().name}</small></div>`;
+  setTimeout(()=>{$('burst').innerHTML=''},1900);
+  setHint(G.stg().name==='City'?'A rival is coming. Spread fast, then use Loyalty drive':G.S.stage===4?'Reach 80% of the world to win':'Seed the dark clusters. Far shares and ads jump gaps',true);
+  clearTimeout(hintTimer);hintTimer=setTimeout(()=>setHint(''),6000);
+  update();
+}
+let lastJumpKey='';
+function update(){
+  const S=G.S,st=G.stg();
+  $('hStage').textContent=(S.stage+1)+'/5';$('hTime').textContent=clock(S.time);$('hMom').textContent='×'+S.mom.toFixed(2);
+  $('hBest').textContent=best?clock(best):'—';
+  $('stageName').textContent=st.name;$('stageSub').textContent=fmt(st.tam)+' people · '+st.blurb;
+  $('sCust').textContent=fmt(G.customers());$('sCash').textContent=money(S.cash);$('sRev').textContent=money(G.revenue());
+  const p=G.p();$('pct').textContent=Math.round(p*100)+'% adopted'+(G.rp()>0?` · rival ${Math.round(G.rp()*100)}%`:'');
+  $('phase').textContent=p<.1?'Seeding':p<.38?'Takeoff':p<=.72?'Inflection · jump window':'Saturation';
+  for(const b of BOOSTS_UI){const el=$('b-'+b.id),cost=G.boostCost(b),cd=G.cdLeft(b.id);
+    el.disabled=!!S.won||cd>0||S.cash<cost||(!!S.armed&&S.armed!==b.id);el.classList.toggle('armed',S.armed===b.id);
+    el.style.setProperty('--cd',cd>0?(cd/b.cd).toFixed(3):0);
+    el.querySelector('.c').textContent=S.armed===b.id?'Tap the map':cd>0?`ready in ${Math.ceil(cd)}s`:money(cost)}
+  for(const u of UPS_UI){const el=$('u-'+u.id),l=S.lv[u.id],max=l>=u.max,c=G.upNow(u);
+    el.disabled=max||S.cash<c;el.querySelectorAll('.pips i').forEach((i,k)=>i.classList.toggle('on',k<l));
+    el.querySelector('.e').textContent=max?u.e(l):`${u.e(l)} → ${u.e(l+1).replace(/^[^0-9×$]*/,'')}`;
+    el.querySelector('.c').textContent=max?'Maxed':money(c)}
+  const chips=[];
+  if(G.rp()>0)chips.push(`<span class="chip r">Bubbly Co. ${Math.round(G.rp()*100)}%</span>`);
+  for(const e of S.fx)chips.push(`<span class="chip ${e.bad?'r':e.kind==='loyal'||e.kind==='spread'?'g':'b'}">${e.label} · ${Math.ceil(e.until-S.time)}s</span>`);
+  $('chips').innerHTML=chips.join('');
+  const key=[S.stage,Math.round(G.quality()*100),Math.floor(G.customers()),S.cash>=(STAGES_UI[S.stage+1]||{cost:0}).cost,S.won,S.mom].join('|');
+  if(key!==lastJumpKey){lastJumpKey=key;renderJump()}
+  drawCurve();drawStair();
+  if(S.won)showWin();
+}
+let winShown=false;
+function showWin(){
+  if(winShown)return;winShown=true;const S=G.S;
+  if(!best||S.time<best){best=S.time;wr('fizzwell-best',best)}
+  const el=document.createElement('div');el.className='over';el.id='over';
+  el.innerHTML=`<div class="box"><h3>Global icon</h3><p>Garage to 80% of the world in <b class="num" style="color:var(--ink)">${clock(S.time)}</b>. Final momentum ×${S.mom.toFixed(2)}.</p>
+  <div class="jumplist">${S.jumps.map(j=>`<span class="chip ${j.q>.85?'g':j.q>.5?'b':''}">${STAGES_UI[j.stage].name} → ${STAGES_UI[j.stage+1].name} · ${Math.round(j.p*100)}%</span>`).join('')}</div>
+  <p>Best run: <span class="num">${clock(best)}</span>. Jump every market between 38% and 72% adoption to go faster.</p>
+  <button class="go" id="again" style="padding:12px 22px">Start a new run</button></div>`;
+  $('mapwrap').appendChild(el);$('again').onclick=newRun;
+}
+function newRun(){G.reset();winShown=false;$('over')?.remove();links=[];rings=[];trans=null;renderNews();setHint('Tap the houses to hand out your first samples',true);update()}
+function bindReset(){const b=$('resetBox');b.innerHTML='<button class="ghost" id="reset">Start over</button>';
+  $('reset').onclick=()=>{b.innerHTML='<span>Erase this run?</span><button class="ghost" id="yes">Erase</button><button class="ghost" id="no">Keep playing</button>';$('yes').onclick=()=>{newRun();bindReset()};$('no').onclick=bindReset}}
+
+map.addEventListener('pointerdown',e=>{
+  const r=map.getBoundingClientRect(),x=(e.clientX-r.left)/r.width,y=(e.clientY-r.top)/r.height;
+  const wasArmed=G.S.armed;const n=G.tap(x,y);
+  if(n||wasArmed){ripples.push({x,y,t:performance.now()});if(!G.S.armed&&$('hint').classList.contains('pulse')){setHint('')}}
+});
+
+let STAGES_UI,UPS_UI,BOOSTS_UI;
+function boot(data){
+  const core={STAGES,UPS,BOOSTS};STAGES_UI=core.STAGES;UPS_UI=core.UPS;BOOSTS_UI=core.BOOSTS;
+  let saved=data&&data.save;if(!saved)saved=rd('fizzwell-run-v2');
+  G=createGame(saved);hook();
+  buildBoosts();buildUps();renderNews();bindReset();
+  if(G.S.started)setHint('');
+  update();
+  let last=performance.now(),acc=0,uiAcc=0;
+  function frame(now){
+    const dt=Math.min(.25,(now-last)/1000);last=now;acc+=dt;uiAcc+=dt;
+    while(acc>=.05){G.step(.05);acc-=.05}
+    if(uiAcc>.12){uiAcc=0;update()}
+    drawMap();requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+  setInterval(()=>wr('fizzwell-run-v2',G.serialize()),4000);
+  addEventListener('visibilitychange',()=>{if(document.hidden)wr('fizzwell-run-v2',G.serialize())});
+}
+window.claude?.hot?.snapshot?.(()=>({save:G?G.serialize():null}));
+window.claude?.hot?.ready?window.claude.hot.ready(boot):boot(window.claude?.hot?.data??{});
+})();
+</script>
+
+
+<script>/* ===== FalconHub v2 helper: save export/import + accessibility basics (injected, game logic untouched) ===== */
+(function(){
+"use strict";
+var CFG={"slug": "fizzwell", "name": "Fizzwell Growth Engine", "keys": ["fizzwell-run-v2", "fizzwell-best"], "prefixes": [], "seed": true, "offline": null};
+var bar=document.createElement('div');bar.id='fh2-bar';bar.setAttribute('role','region');bar.setAttribute('aria-label','FalconHub save tools');
+bar.style.cssText='position:fixed;right:8px;bottom:8px;z-index:2147483000;display:flex;gap:6px;align-items:center;flex-wrap:wrap;justify-content:flex-end;font:12px system-ui,sans-serif;max-width:min(96vw,560px)';
+var style=document.createElement('style');
+style.textContent='#fh2-bar button,#fh2-bar select{min-height:32px;padding:4px 10px;border-radius:8px;border:1px solid rgba(0,0,0,.45);background:rgba(20,20,28,.88);color:#fff;cursor:pointer;font:inherit}'
++'#fh2-bar button:focus-visible,#fh2-bar select:focus-visible,#fh2-panel textarea:focus-visible{outline:3px solid #ffd23f;outline-offset:2px}'
++'#fh2-note{background:rgba(20,20,28,.88);color:#fff;border-radius:8px;padding:5px 9px;max-width:340px}'
++'#fh2-panel{position:fixed;right:8px;bottom:52px;z-index:2147483001;width:min(92vw,420px);background:#17171f;color:#fff;border:1px solid rgba(255,255,255,.35);border-radius:12px;padding:12px;font:13px system-ui,sans-serif;box-shadow:0 8px 30px rgba(0,0,0,.5)}'
++'#fh2-panel textarea{width:100%;height:110px;box-sizing:border-box;border-radius:8px;margin:8px 0}'
++'@media (prefers-reduced-motion: reduce){#fh2-bar *,#fh2-panel *{animation:none!important;transition:none!important}}';
+document.head.appendChild(style);
+function btn(label,aria){var b=document.createElement('button');b.type='button';b.textContent=label;b.setAttribute('aria-label',aria||label);return b}
+var noteEl=document.createElement('span');noteEl.id='fh2-note';noteEl.hidden=true;
+function note(t){noteEl.textContent=t;noteEl.hidden=!t}
+var exportBtn=btn('Export save','Export save as JSON download');
+var importBtn=btn('Import save','Import save from file or pasted JSON');
+bar.appendChild(noteEl);bar.appendChild(exportBtn);bar.appendChild(importBtn);
+var extraHooks=[];
+function allowedKey(k){return CFG.keys.indexOf(k)>=0||CFG.prefixes.some(function(p){return k.indexOf(p)===0})||k==='fh2-seed-'+CFG.slug}
+function collect(){var data={};for(var i=0;i<localStorage.length;i++){var k=localStorage.key(i);if(allowedKey(k))data[k]=localStorage.getItem(k)}return data}
+function buildExport(){var out={schema:'falconhub-save-v2',game:CFG.slug,version:'2.0.0-falconhub.1',exportedAt:new Date().toISOString(),data:collect()};
+ if(window.__fhSeed)out.seed=window.__fhSeed;
+ extraHooks.forEach(function(f){try{f(out)}catch(e){}});return out}
+exportBtn.addEventListener('click',function(){
+ var blob=new Blob([JSON.stringify(buildExport(),null,2)],{type:'application/json'});
+ var a=document.createElement('a');a.href=URL.createObjectURL(blob);
+ a.download=CFG.slug+'-save-'+new Date().toISOString().slice(0,10)+'.json';
+ document.body.appendChild(a);a.click();a.remove();setTimeout(function(){URL.revokeObjectURL(a.href)},4000);
+ note('Save exported as JSON.');});
+var panel=document.createElement('div');panel.id='fh2-panel';panel.hidden=true;panel.setAttribute('role','dialog');panel.setAttribute('aria-label','Import save');
+panel.innerHTML='<b>Import '+CFG.name+' save</b><div style="opacity:.85;margin-top:4px">Choose an exported JSON file, or paste its contents. Importing replaces the current save and reloads.</div>';
+var file=document.createElement('input');file.type='file';file.accept='application/json,.json';file.setAttribute('aria-label','Save JSON file');
+var ta=document.createElement('textarea');ta.setAttribute('aria-label','Paste save JSON');ta.placeholder='{"schema":"falconhub-save-v2",...}';
+var status=document.createElement('div');status.setAttribute('aria-live','polite');
+var apply=btn('Apply import'),close=btn('Close');
+panel.appendChild(file);panel.appendChild(ta);panel.appendChild(status);panel.appendChild(apply);panel.appendChild(close);
+file.addEventListener('change',function(){var f=file.files&&file.files[0];if(!f)return;var r=new FileReader();r.onload=function(){ta.value=String(r.result||'')};r.readAsText(f)});
+importBtn.addEventListener('click',function(){panel.hidden=!panel.hidden;if(!panel.hidden)ta.focus()});
+close.addEventListener('click',function(){panel.hidden=true});
+apply.addEventListener('click',function(){
+ try{
+  var raw=ta.value.trim();if(!raw)throw new Error('Nothing to import.');
+  if(raw.length>8000000)throw new Error('Import too large (over 8 MB).');
+  var obj=JSON.parse(raw);
+  if(!obj||typeof obj!=='object'||Array.isArray(obj))throw new Error('Not a save object.');
+  if(obj.schema&&obj.schema!=='falconhub-save-v2')throw new Error('Unknown schema: '+obj.schema);
+  if(obj.game&&obj.game!==CFG.slug)throw new Error('This save is for "'+obj.game+'", not '+CFG.slug+'.');
+  var data=(obj.data&&typeof obj.data==='object')?obj.data:obj;
+  var keys=Object.keys(data).filter(allowedKey);
+  if(!keys.length)throw new Error('No recognised save keys for this game.');
+  keys.forEach(function(k){var v=data[k];if(typeof v!=='string')v=JSON.stringify(v);
+    if(v.length>4000000)throw new Error('Key '+k+' is too large.');
+    try{JSON.parse(v)}catch(e){/* plain-string values (e.g. best score) are allowed */}});
+  if(!confirm('Replace the current '+CFG.name+' save with the imported one? The page will reload.'))return;
+  keys.forEach(function(k){var v=data[k];localStorage.setItem(k,typeof v==='string'?v:JSON.stringify(v))});
+  if(obj.seed!=null)localStorage.setItem('fh2-seed-'+CFG.slug,String(obj.seed));
+  status.textContent='Imported. Reloading…';location.reload();
+ }catch(e){status.textContent='Import failed: '+e.message}
+});
+document.body.appendChild(bar);document.body.appendChild(panel);
+/* accessibility basics: label unlabelled canvases */
+document.querySelectorAll('canvas').forEach(function(c){if(!c.getAttribute('aria-label')&&!c.getAttribute('aria-hidden')){c.setAttribute('aria-label',CFG.name+' game canvas');c.setAttribute('role','img')}});
+window.FH2={bar:bar,note:note,onExport:function(f){extraHooks.push(f)},btn:btn,slug:CFG.slug};
+if(CFG.seed){
+ var seedBtn=btn('Seed: '+(window.__fhSeed||'?'),'Current seed. Activate to set a new seed');
+ seedBtn.title='Seed (session '+(window.__fhSeedSession||1)+'). Click to set a new seed; this reloads.';
+ seedBtn.addEventListener('click',function(){var v=prompt('Set seed for '+CFG.name+' (blank cancels). Reloads with session counter reset:',window.__fhSeed||'');
+  if(v==null||v.trim()==='')return;localStorage.setItem('fh2-seed-'+CFG.slug,v.trim());localStorage.setItem('fh2-seedn-'+CFG.slug,'0');location.reload()});
+ bar.insertBefore(seedBtn,exportBtn);
+}
+if(CFG.offline==='welcome'){
+ var lk='fh2-lastseen-'+CFG.slug,prev=parseInt(localStorage.getItem(lk)||'0',10);
+ function stamp(){try{localStorage.setItem(lk,String(Date.now()))}catch(e){}}
+ if(prev){var away=(Date.now()-prev)/1000;
+  if(away>300){var hrs=Math.min(away/3600,8);
+   note('Welcome back — away about '+(away<3600?Math.round(away/60)+' min':(away/3600).toFixed(1)+' h')+' (offline window capped at 8 h). Offline gains are not yet balanced/applied in v2; see README.');}}
+ stamp();setInterval(stamp,30000);
+ document.addEventListener('visibilitychange',function(){if(document.hidden)stamp()});
+ addEventListener('beforeunload',stamp);
+}
+
+/* Fizzwell v2: keyboard access */
+try{var map=document.getElementById('map');
+ if(map){map.tabIndex=0;map.setAttribute('role','application');
+  map.setAttribute('aria-label','Adoption map. Focus and press Space to hand out samples at the centre. Keys 1 to 4 trigger boosters, Q W E R T Y buy upgrades, J launches the next market.');}
+ function clickN(sel,n){var els=document.querySelectorAll(sel);if(els[n]&&!els[n].disabled)els[n].click()}
+ document.addEventListener('keydown',function(e){
+  var t=e.target;if(t&&(t.tagName==='INPUT'||t.tagName==='TEXTAREA'||t.tagName==='SELECT'||t.isContentEditable))return;
+  if(e.metaKey||e.ctrlKey||e.altKey)return;
+  var k=e.key.toLowerCase();
+  if((k===' '||k==='enter')&&document.activeElement===map&&map){e.preventDefault();
+   var r=map.getBoundingClientRect();
+   map.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,clientX:r.left+r.width/2,clientY:r.top+r.height/2,pointerId:1}));return}
+  if(k>='1'&&k<='4')clickN('#boosters button',parseInt(k,10)-1);
+  else{var ui='qwerty'.indexOf(k);if(ui>=0)clickN('#ups button',ui);
+   else if(k==='j'){var g=document.getElementById('goBtn');if(g&&!g.disabled)g.click()}}
+ });
+ FH2.note('Keyboard: focus map + Space = samples · 1–4 boosters · Q–Y upgrades · J jump');
+}catch(e){}
+
+})();
+</script>
+</body></html>
